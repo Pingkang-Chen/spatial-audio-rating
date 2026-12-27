@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spatial audio rating</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: video pinned on the left, nine item cards on the right, one sample per page. */
+:root{
+  --bg:#f3f5f8; --surface:#ffffff; --ink:#141c28; --muted:#586577; --line:#d5dce6;
+  --accent:#1d5fc4; --accent-ink:#ffffff; --accent-soft:#e3edfb; --warn:#8f4f00; --warn-soft:#fdf0dc; --ok:#1b7a4b;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#10151d; --surface:#18202b; --ink:#e8edf4; --muted:#9aa7b8; --line:#2b3645;
+  --accent:#6aa3f5; --accent-ink:#0b1220; --accent-soft:#1c2b44; --warn:#f0b45a; --warn-soft:#2e2412; --ok:#5fcf9a; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#10151d; --surface:#18202b; --ink:#e8edf4; --muted:#9aa7b8; --line:#2b3645;
+  --accent:#6aa3f5; --accent-ink:#0b1220; --accent-soft:#1c2b44; --warn:#f0b45a; --warn-soft:#2e2412; --ok:#5fcf9a; color-scheme:dark;}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:400 16px/1.5 var(--sans)}
+.wrap{max-width:1120px;margin:0 auto;padding:20px 16px 72px}
+h1,h2,h3{text-wrap:balance;margin:0}
+h1{font-size:26px;line-height:1.2;font-weight:600}
+h2{font-size:19px;font-weight:600}
+p{margin:0}
+.muted{color:var(--muted)}
+.topbar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:16px}
+.who{font-size:14px;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;font-size:13px;border:1px solid var(--line);background:var(--surface);color:var(--muted)}
+.chip.ok{color:var(--ok);border-color:var(--ok)}
+.chip.warn{color:var(--warn);border-color:var(--warn);background:var(--warn-soft)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px}
+.stack{display:grid;gap:14px}
+.start{max-width:680px;margin:28px auto 0;display:grid;gap:20px}
+.start ul{margin:0;padding-left:20px;display:grid;gap:6px}
+label.field{display:grid;gap:6px;font-weight:500}
+input[type=text]{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
+input[type=text]:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.check{display:flex;gap:10px;align-items:flex-start}
+.check input{margin-top:5px;width:18px;height:18px}
+button{font:inherit;font-weight:500;padding:10px 18px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button.link{border:0;background:none;color:var(--accent);padding:4px 0}
+button:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.progress{height:6px;background:var(--line);border-radius:99px;overflow:hidden;margin-bottom:16px}
+.progress>i{display:block;height:100%;background:var(--accent)}
+.rate{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:24px;align-items:start}
+.player{position:sticky;top:12px;display:grid;gap:10px}
+video{width:100%;background:#000;border-radius:10px;aspect-ratio:16/9;display:block}
+.banner{padding:8px 12px;border-radius:8px;background:var(--warn-soft);color:var(--warn);font-size:14px}
+.items{display:grid;gap:12px}
+.note{font-size:14px;color:var(--muted)}
+.item{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:12px;padding:14px 16px;display:grid;gap:10px}
+.item.done{border-left-color:var(--accent)}
+.item h3{font-size:16px;font-weight:600}
+.item h3 span{font-family:var(--mono);font-weight:400;color:var(--muted);margin-right:8px}
+.def{font-size:15px}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+legend{position:absolute;left:-9999px}
+.scale{display:flex;gap:6px;flex-wrap:wrap}
+.scale label{position:relative;display:block}
+.scale input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+.scale span{display:grid;place-items:center;min-width:48px;height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-weight:600;font-variant-numeric:tabular-nums}
+.scale input:checked+span{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.scale input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.scale .na span{font-weight:500;font-size:14px}
+details.anch{font-size:14px}
+details.anch summary{cursor:pointer;color:var(--accent);width:max-content}
+details.anch dl{margin:8px 0 0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px}
+details.anch dt{font-family:var(--mono);font-weight:500}
+details.anch dd{margin:0}
+.fu{display:grid;gap:8px;padding:10px 12px;border-radius:8px;background:var(--accent-soft);font-size:14px}
+.fu[hidden],.chip[hidden],button[hidden]{display:none}
+.fu .inputs{display:grid;grid-template-columns:110px 1fr;gap:8px}
+.fu .inputs.time-only{grid-template-columns:110px}
+.fu input[type=text]{background:var(--surface);font-family:var(--mono)}
+.fu input.obj{font-family:var(--sans)}
+.fu input.bad{border-color:var(--warn)}
+.nav{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.done-view{max-width:720px;margin:28px auto 0;display:grid;gap:16px}
+textarea{width:100%;min-height:160px;font:13px/1.45 var(--mono);padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}
+.tablewrap{overflow-x:auto}
+@media (max-width:860px){.rate{grid-template-columns:1fr}.player{position:static}.fu .inputs{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>
+"use strict";
+/* Items follow the "Audio-visual perceptual rubric" word for word. */
+const FU_TIME="At what time (mm:ss) did you notice the problem?";
+const FU_OBJ="At what time (mm:ss), and for which object or sound, did you notice the problem?";
+const ITEMS=[
+ {id:"audio_quality",name:"Audio Quality",na:false,fu:"time",
+  def:"How clean the sound is, free of noise, distortion, glitches or artificial artifacts.",
+  a1:"Noise, distortion, clicks, dropouts or processing artifacts (for example metallic or warbling sounds) are obvious throughout and distract from listening.",
+  a3:"Some noise, distortion or artifacts are noticeable from time to time, but they do not dominate or spoil the listening.",
+  a5:"The sound is clean throughout. No noise, distortion, clicks or processing artifacts can be heard."},
+ {id:"spatial_clarity",name:"Spatial Clarity",na:true,fu:"obj",
+  def:"The degree to which each sound source can be accurately localized within the sound field.",
+  a1:"The sources cannot be placed. Sounds are smeared or seem to come from no particular direction, and you cannot tell where one source is relative to another.",
+  a3:"The main sources can be placed roughly (for example left, right or front), but some positions are vague or waver, and the positions of neighbouring sources blur together.",
+  a5:"Every source has a clear, stable position. You could point to each one, and each position stays separate even when sources are close together."},
+ {id:"spectral_clarity",name:"Spectral Clarity",na:false,fu:"time",
+  def:"How clear and well balanced the tone is: not muffled, harsh, boomy or thin, and sources do not mask each other.",
+  a1:"The tone is clearly unbalanced throughout: muffled, harsh, boomy or thin. Sources cover each other, so individual sounds are hard to make out.",
+  a3:"The tone is mostly balanced, but a coloration is noticeable (for example slightly dull or sharp), or some sources are sometimes covered by others.",
+  a5:"The tone is even from low to high, with no part sticking out or missing. Every source can be heard clearly; none is covered by another."},
+ {id:"envelopment",name:"Envelopment",na:false,fu:"time",
+  def:"The degree to which the listener feels surrounded and immersed by the sound field, considering both horizontal and vertical spatial cues.",
+  a1:"The sound seems to come from one point or from inside the head. There is no sense of a surrounding space, and nothing is heard from the sides, behind or above.",
+  a3:"Sound extends to some directions, but the feeling of being surrounded is partial or uneven (for example, wide in front but little behind or above).",
+  a5:"You are clearly surrounded: sound arrives from all around, including above and below, and the space sounds continuous with no gaps or holes."},
+ {id:"object_sound_realism",name:"Object-Sound Realism",na:false,fu:"obj",
+  def:"How believable each sound is as the real sound of its object or event (for example, a bell sounds like a struck bell and changes naturally with distance).",
+  a1:"Most sounds are not believable as the real sound of their object or event. They sound synthetic or like the wrong kind of sound, and they do not change naturally with distance.",
+  a3:"Some sounds are convincing, but others sound artificial or slightly off, or their change with distance is not quite natural.",
+  a5:"Every sound is convincing as the real sound of its object or event, and each changes naturally with distance."},
+ {id:"temporal_alignment",name:"Temporal Alignment",na:true,fu:"obj",
+  def:"How well the timing of each sound matches the visible event that produces it.",
+  a1:"Sounds clearly come before or after the visible events that produce them. The lead or lag is obvious, and sound and picture feel disconnected.",
+  a3:"Some sounds are slightly early or late. This is noticeable on close attention, but sound and picture still feel connected.",
+  a5:"Every sound lands together with the visible event that produces it. No lead or lag can be noticed."},
+ {id:"semantic_alignment",name:"Semantic Alignment",na:false,fu:"obj",
+  def:"Whether what you hear fits what you see: the right sounds for the visible objects, no visible source left silent, and an acoustic space (reverb) that fits the room shown.",
+  a1:"What you hear does not fit what you see. Sounds belong to objects that are not on screen, visible sources are silent, or the acoustic space (for example, a concert-hall reverb in a small bedroom) is clearly a different kind from the room shown.",
+  a3:"Most sounds fit the picture, but some are wrong or missing for what is visible, or the acoustic space differs noticeably from the room shown without being jarring.",
+  a5:"The sounds fit the picture. Every visible source has its sound, no sound comes from an object that is not shown, and the acoustic space fits the room."},
+ {id:"spatial_alignment",name:"Spatial Alignment",na:true,fu:"obj",
+  def:"Whether each sound seems to come from where its source is seen on screen, in direction and distance, also when the camera turns or moves.",
+  a1:"Sounds clearly come from somewhere other than where their sources are seen. The direction or distance is obviously wrong, for example a sound from the right while its source is on the left. When the camera turns or moves, the sound does not follow its source.",
+  a3:"The general direction is right, but some sounds are noticeably off in direction or distance from their visible source. When the camera turns or moves, some sounds lag, drift or change in level unnaturally.",
+  a5:"Every sound seems to come from exactly where its source is seen, in both direction and distance, and stays with its source as the camera turns or moves."},
+ {id:"overall_quality",name:"Overall Quality",na:false,fu:null,
+  def:"Your overall judgment of how good the sound is for this video, taking everything into account. Rate quality, not how much you like the content. Give your own overall impression; do not average your other scores.",
+  a1:"The sound is poor for this video. Serious problems make it unpleasant to listen to.",
+  a3:"The sound is acceptable for this video. It is good in some respects and has clear problems in others.",
+  a5:"The sound is excellent for this video. There is nothing you would want to fix."}
+];
+const SCHEMA="avrating-v1";
+
+/* ---------- helpers ---------- */
+const app=document.getElementById("app");
+function el(tag,attrs,...kids){
+  const e=document.createElement(tag);
+  for(const [k,v] of Object.entries(attrs||{})){
+    if(v==null||v===false) continue;
+    if(k==="class") e.className=v;
+    else if(k==="text") e.textContent=v;
+    else if(k.startsWith("on")) e.addEventListener(k.slice(2),v);
+    else if(v===true) e.setAttribute(k,"");
+    else e.setAttribute(k,v);
+  }
+  for(const c of kids.flat()){ if(c==null||c===false) continue; e.append(c.nodeType?c:document.createTextNode(String(c))); }
+  return e;
+}
+function slugOf(name){return name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,40);}
+function rng(seedStr){let h=2166136261;for(const ch of seedStr){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)>>>0;}
+  return function(){h|=0;h=h+0x6D2B79F5|0;let t=Math.imul(h^h>>>15,1|h);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function shuffled(ids,seed){const r=rng(seed),a=ids.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+const TIME_RE=/^\d{1,3}:[0-5]\d$/;
+
+/* ---------- state ---------- */
+let samples=[],byId={},S=null,sync="idle",shownAt=0;
+function persist(){
+  if(!S) return;
+  try{localStorage.setItem("avr:"+S.slug,JSON.stringify(S));localStorage.setItem("avr:last",S.slug);}catch(e){}
+}
+function loadSaved(slug){try{const t=localStorage.getItem("avr:"+slug);return t?JSON.parse(t):null;}catch(e){return null;}}
+function validState(s){return s&&s.slug&&Array.isArray(s.order)&&s.answers&&s.order.every(id=>byId[id]);}
+
+/* ---------- saving to the shared results sheet ---------- */
+let CONFIG={endpoint:"",key:""};
+function pendingList(){return (S&&S.pending)||[];}
+/* Google Sheets turns "00:10" into a duration (10 minutes). A leading apostrophe keeps mm:ss as plain text. */
+function forSheet(r){
+  const f={};
+  for(const [k,v] of Object.entries(r.followups||{})) f[k]={time:v&&v.time?"'"+v.time:"",object:(v&&v.object)||""};
+  return Object.assign({},r,{followups:f});
+}
+async function postRecords(recs){
+  if(!CONFIG.endpoint) throw new Error("no endpoint");
+  const ctl=new AbortController(), t=setTimeout(()=>ctl.abort(),25000);
+  try{
+    const r=await fetch(CONFIG.endpoint,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
+      body:JSON.stringify({key:CONFIG.key,schema:SCHEMA,rater:S.rater,raterSlug:S.slug,records:recs.map(forSheet)}),signal:ctl.signal});
+    const j=await r.json(); if(!j||j.ok!==true) throw new Error((j&&j.error)||"rejected");
+  }finally{clearTimeout(t);}
+}
+/* Send every finished, non-test rating that is not yet confirmed. Returns "ok", "test" or "off". */
+async function flush(){
+  if(!S) return "off";
+  const todo=allRecords().filter(r=>!r.test&&!(S.sent||{})[r.sampleId+"@"+(r.submittedAt||"")]);
+  if(!todo.length) return allRecords().some(r=>!r.test)?"ok":"test";
+  try{
+    await postRecords(todo);
+    S.sent=S.sent||{}; todo.forEach(r=>{S.sent[r.sampleId+"@"+(r.submittedAt||"")]=1;}); persist();
+    return "ok";
+  }catch(e){return "off";}
+}
+function setSync(v){sync=v;const c=document.getElementById("sync");if(c) paintSync(c);}
+function paintSync(c){
+  c.hidden=sync==="idle";
+  c.className="chip "+(sync==="ok"?"ok":sync==="checking"?"":"warn");
+  c.textContent=sync==="ok"?"Saved":sync==="checking"?"Saving":"Not saved yet. It will retry on the next video; keep this page open.";
+}
+function syncChip(){const c=el("span",{id:"sync"});paintSync(c);return c;}
+
+/* ---------- records ---------- */
+function recordFor(id){
+  const a=S.answers[id];
+  return {schema:SCHEMA,rater:S.rater,raterSlug:S.slug,sampleId:id,position:S.order.indexOf(id)+1,test:!!byId[id].test,
+    scores:a.scores,followups:a.followups,startedAt:a.startedAt,submittedAt:a.submittedAt||null,seconds:Math.round(a.sec||0)};
+}
+function complete(id){const a=S.answers[id];return a&&ITEMS.every(it=>a.scores[it.id]!=null);}
+function allRecords(){return S.order.filter(complete).map(recordFor);}
+
+/* ---------- views ---------- */
+function route(){
+  if(!S) return viewStart();
+  if(S.done) return viewDone();
+  return viewSample();
+}
+function header(){
+  return el("div",{class:"topbar"},
+    el("div",{class:"who",text:S?("Rater: "+S.rater):""}),
+    syncChip());
+}
+
+function viewStart(){
+  const lastSlug=(()=>{try{return localStorage.getItem("avr:last");}catch(e){return null;}})();
+  const last=lastSlug&&loadSaved(lastSlug);
+  const nameIn=el("input",{type:"text",id:"rater-name",autocomplete:"off",placeholder:"First name or initials",value:validState(last)?last.rater:""});
+  const hp=el("input",{type:"checkbox",id:"headphones"});
+  const btn=el("button",{class:"primary",id:"start-btn",disabled:true,text:"Start"});
+  function refresh(){
+    const slug=slugOf(nameIn.value), saved=slug&&loadSaved(slug);
+    const n=validState(saved)?saved.order.filter(id=>saved.answers[id]&&saved.answers[id].submittedAt).length:0;
+    btn.textContent=n>0?"Resume ("+n+" of "+samples.length+" rated)":"Start";
+    btn.disabled=!(slug&&hp.checked);
+  }
+  nameIn.addEventListener("input",refresh); hp.addEventListener("change",refresh);
+  btn.addEventListener("click",()=>{
+    const slug=slugOf(nameIn.value); if(!slug||!hp.checked) return;
+    const saved=loadSaved(slug);
+    if(validState(saved)&&saved.order.length===samples.length){S=saved;S.done=false;}
+    else S={rater:nameIn.value.trim(),slug,order:shuffled(samples.map(s=>s.id),slug),idx:0,answers:{},done:false};
+    persist(); route();
+  });
+  app.replaceChildren(el("div",{class:"start"},
+    el("div",{class:"stack"},
+      el("h1",{text:"Spatial audio rating"}),
+      el("p",{class:"muted",text:samples.length+(samples.length===1?" video":" videos")+", one per page.Your scores are compared with an automatic judge, so rate what you hear and see, not what you expect."})),
+    el("div",{class:"card stack"},
+      el("h2",{text:"Before you start"}),
+      el("ul",{},
+        el("li",{text:"Use a laptop or desktop computer with Chrome, Safari or Edge. Phones are not supported."}),
+        el("li",{text:"Wear headphones. Use the same headphones for every video."}),
+        el("li",{text:"Watch and listen as many times as you like. Replaying is fine."}),
+        el("li",{text:"Score nine items from 1 to 5, in the order shown. Three items also allow N/A if the item does not apply to the video."}),
+        el("li",{text:"If you score an item below 3 (except Overall Quality), answer the short follow-up. Leave it blank if you cannot tell. Do not change your score because of it."}),
+        el("li",{text:"Overall Quality is your own impression. Do not average the other scores."}))),
+    el("div",{class:"card stack"},
+      el("label",{class:"field","for":"rater-name"},"Your name",nameIn),
+      el("label",{class:"check","for":"headphones"},hp,el("span",{text:"I am wearing headphones."})),
+      el("div",{class:"row"},btn,
+        el("span",{class:"note",text:"Your ratings are saved when you press Next video."})))));
+  refresh();
+}
+
+function viewSample(){
+  const id=S.order[S.idx], smp=byId[id];
+  const a=S.answers[id]||(S.answers[id]={scores:{},followups:{},startedAt:new Date().toISOString(),sec:0});
+  shownAt=Date.now();
+  const total=S.order.length;
+  const nextBtn=el("button",{class:"primary",id:"next-btn",text:S.idx===total-1?"Finish":"Next video"});
+  const prevBtn=el("button",{id:"prev-btn",text:"Previous",disabled:S.idx===0});
+  const count=el("span",{class:"note",id:"answered"});
+  const cards={};
+
+  function leave(){a.sec=(a.sec||0)+(Date.now()-shownAt)/1000; shownAt=Date.now();}
+  function update(){
+    const n=ITEMS.filter(it=>a.scores[it.id]!=null).length;
+    count.textContent=n+" of "+ITEMS.length+" items scored";
+    nextBtn.disabled=n<ITEMS.length;
+    for(const it of ITEMS){
+      const c=cards[it.id]; c.card.classList.toggle("done",a.scores[it.id]!=null);
+      const v=a.scores[it.id];
+      c.fu&&(c.fu.hidden=!(typeof v==="number"&&v<3));
+    }
+  }
+  function buildItem(it,k){
+    const name="s-"+it.id;
+    const radios=[1,2,3,4,5].map(v=>el("label",{},
+      el("input",{type:"radio",name,value:String(v),checked:a.scores[it.id]===v,
+        onchange:()=>{a.scores[it.id]=v;persist();update();}}),
+      el("span",{text:String(v)})));
+    if(it.na) radios.push(el("label",{class:"na"},
+      el("input",{type:"radio",name,value:"NA",checked:a.scores[it.id]==="NA",
+        onchange:()=>{a.scores[it.id]="NA";delete a.followups[it.id];persist();update();}}),
+      el("span",{text:"N/A"})));
+    let fu=null;
+    if(it.fu){
+      const f=a.followups[it.id]||(a.followups[it.id]={time:"",object:""});
+      const t=el("input",{type:"text",id:"fu-t-"+it.id,placeholder:"mm:ss",value:f.time,inputmode:"numeric",autocomplete:"off","aria-label":"Time, mm:ss",
+        oninput:e=>{f.time=e.target.value.trim();e.target.classList.toggle("bad",!!f.time&&!TIME_RE.test(f.time));persist();}});
+      const o=it.fu==="obj"?el("input",{type:"text",class:"obj",id:"fu-o-"+it.id,placeholder:"Which object or sound",value:f.object,autocomplete:"off","aria-label":"Object or sound",
+        oninput:e=>{f.object=e.target.value;persist();}}):null;
+      fu=el("div",{class:"fu",hidden:true},
+        el("div",{text:it.fu==="obj"?FU_OBJ:FU_TIME}),
+        el("div",{class:"inputs"+(o?"":" time-only")},t,o));
+    }
+    const card=el("section",{class:"item","data-item":it.id},
+      el("h3",{},el("span",{text:String(k+1)}),it.name),
+      el("p",{class:"def",text:it.def}),
+      el("fieldset",{},el("legend",{text:it.name+" score"}),el("div",{class:"scale"},radios)),
+      it.na?el("p",{class:"note",text:"N/A is allowed for this item if it does not apply to this video."}):null,
+      el("details",{class:"anch"},el("summary",{text:"Anchors for 1, 3 and 5"}),
+        el("dl",{},el("dt",{text:"1"}),el("dd",{text:it.a1}),el("dt",{text:"3"}),el("dd",{text:it.a3}),el("dt",{text:"5"}),el("dd",{text:it.a5}),
+          el("dt",{text:"2, 4"}),el("dd",{text:"Between the neighbouring levels."}))),
+      fu);
+    cards[it.id]={card,fu};
+    return card;
+  }
+  const items=el("div",{class:"items"},
+    el("div",{class:"row"},
+      el("p",{class:"note",text:"Items 1 to 4 judge the sound itself, not how well it fits the picture."}),
+      el("button",{class:"link",type:"button",text:"Open all anchors",onclick:e=>{
+        const ds=[...document.querySelectorAll("details.anch")],open=!ds.every(d=>d.open);
+        ds.forEach(d=>d.open=open);e.target.textContent=open?"Close all anchors":"Open all anchors";}})),
+    ITEMS.map(buildItem));
+
+  const video=el("video",{controls:true,playsinline:true,preload:"metadata",src:smp.video});
+  nextBtn.addEventListener("click",async()=>{
+    if(!complete(id)) return;
+    leave(); a.submittedAt=new Date().toISOString(); persist();
+    setSync("checking"); flush().then(r=>setSync(r==="ok"?"ok":r==="test"?"ok":"off"));
+    if(S.idx<total-1){S.idx++;}else{S.done=true;}
+    persist(); window.scrollTo(0,0); route();
+  });
+  prevBtn.addEventListener("click",()=>{leave();S.idx--;persist();window.scrollTo(0,0);route();});
+
+  app.replaceChildren(
+    header(),
+    el("div",{class:"progress",role:"progressbar","aria-valuemin":"0","aria-valuemax":String(total),"aria-valuenow":String(S.idx+1)},
+      el("i",{style:"width:"+Math.round((S.idx)/total*100)+"%"})),
+    el("div",{class:"rate"},
+      el("div",{class:"player"},
+        el("h2",{text:"Video "+(S.idx+1)+" of "+total}),
+        smp.test?el("div",{class:"banner",text:"Test clip. This rating is kept on your device and is not counted."}):null,
+        video),
+      el("div",{class:"stack"},items,
+        el("div",{class:"nav"},prevBtn,el("div",{class:"row"},count,nextBtn))))
+  );
+  update();
+}
+
+function viewDone(){
+  const recs=allRecords(), real=recs.filter(r=>!r.test);
+  const json=JSON.stringify({schema:SCHEMA,rater:S.rater,exportedAt:new Date().toISOString(),records:recs},null,2);
+  const status=el("p",{class:"note",id:"push-status",text:"Saving your ratings"});
+  const ta=el("textarea",{readonly:true,"aria-label":"Results as JSON"},json);
+  const copyMsg=el("span",{class:"note"});
+  async function tryFlush(){
+    status.textContent="Saving your ratings";
+    const x=await flush();
+    if(!real.length){status.textContent="These were test clips, so nothing was sent.";setSync("ok");}
+    else if(x!=="ok"){status.textContent="Your ratings could not be sent yet. Check your connection and press Try again. If it keeps failing, use Copy results below and send the text to Pingkang.";setSync("off");retry.hidden=false;}
+    else{status.textContent="All "+real.length+" ratings are saved. You do not need to do anything else.";setSync("ok");retry.hidden=true;}
+  }
+  const retry=el("button",{text:"Try again",hidden:true,onclick:tryFlush});
+  tryFlush();
+  app.replaceChildren(header(),el("div",{class:"done-view"},
+    el("h1",{text:"All done, thank you"}),
+    el("p",{class:"muted",text:"You rated "+recs.length+" of "+S.order.length+" videos."}),
+    el("div",{class:"card stack"},status,retry,
+      el("details",{},el("summary",{text:"Backup: copy or download my ratings"}),
+        el("div",{class:"stack"},
+          el("div",{class:"row"},
+            el("button",{text:"Copy results",onclick:async()=>{
+              try{await navigator.clipboard.writeText(json);copyMsg.textContent="Copied.";}
+              catch(e){ta.select();copyMsg.textContent="Copy blocked. The text is selected, press Ctrl+C or Cmd+C.";}}}),
+            el("button",{text:"Download file",onclick:()=>{
+              const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([json],{type:"application/json"}));
+              a.download="ratings_"+S.slug+".json";document.body.append(a);a.click();a.remove();copyMsg.textContent="Saved.";}}),
+            copyMsg),ta))),
+    el("div",{class:"row"},el("button",{text:"Review my scores",onclick:()=>{S.done=false;S.idx=0;persist();route();}}))));
+}
+
+/* ---------- boot ---------- */
+async function start(){
+  try{
+    const r=await fetch("samples.json"); samples=await r.json();
+  }catch(e){app.replaceChildren(el("p",{text:"The video list could not be loaded. Reload the page."}));return;}
+  try{const c=await fetch("config.json"); CONFIG=await c.json();}catch(e){}
+  byId=Object.fromEntries(samples.map(s=>[s.id,s]));
+  try{const l=localStorage.getItem("avr:last"); const saved=l&&loadSaved(l);
+    if(validState(saved)&&saved.order.length===samples.length&&saved.idx>0&&!saved.done) S=saved;}catch(e){}
+  route();
+  if(S) flush().then(r=>setSync(r==="ok"||r==="test"?"ok":"off"));
+}
+start();
+</script>
+</body>
+</html>
