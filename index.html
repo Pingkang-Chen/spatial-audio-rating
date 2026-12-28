@@ -266,7 +266,7 @@ function viewStart(){
         el("li",{text:"Wear headphones. Use the same headphones for every video."}),
         el("li",{text:"Watch and listen as many times as you like. Replaying is fine."}),
         el("li",{text:"Score nine items from 1 to 5, in the order shown. Three items also allow N/A if the item does not apply to the video."}),
-        el("li",{text:"If you score an item below 3 (except Overall Quality), answer the short follow-up. Leave it blank if you cannot tell. Do not change your score because of it."}),
+        el("li",{text:"If you score an item 3 or below (except Overall Quality), answer the short follow-up. Leave it blank if you cannot tell. Do not change your score because of it."}),
         el("li",{text:"Overall Quality is your own impression. Do not average the other scores."}))),
     el("div",{class:"card stack"},
       el("label",{class:"field","for":"rater-name"},"Your name",nameIn),
@@ -294,7 +294,7 @@ function viewSample(){
     for(const it of ITEMS){
       const c=cards[it.id]; c.card.classList.toggle("done",a.scores[it.id]!=null);
       const v=a.scores[it.id];
-      c.fu&&(c.fu.hidden=!(typeof v==="number"&&v<3));
+      c.fu&&(c.fu.hidden=!(typeof v==="number"&&v<=3));
     }
   }
   function buildItem(it,k){
