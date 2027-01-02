@@ -210,10 +210,11 @@ function validState(s){return s&&s.slug&&Array.isArray(s.order)&&s.answers&&s.or
 /* ---------- saving to the shared results sheet ---------- */
 let CONFIG={endpoint:"",key:""};
 function pendingList(){return (S&&S.pending)||[];}
-/* Google Sheets turns "00:10" into a duration (10 minutes). A leading apostrophe keeps mm:ss as plain text. */
+/* Google Sheets turns "00:10" into a duration (10 minutes). A leading apostrophe keeps mm:ss as plain text.
+   The sheet has no column for the Audio Quality problem type, so it goes after the time in fu_audio_quality_time, as "00:04-00:08 | Noise; Metallic or warbling". */
 function forSheet(r){
   const f={};
-  for(const [k,v] of Object.entries(r.followups||{})) f[k]={time:v&&v.time?"'"+v.time:"",object:k==="audio_quality"?[...((v&&v.types)||[]),(v&&v.other)||""].filter(Boolean).join("; "):((v&&v.object)||"")};
+  for(const [k,v] of Object.entries(r.followups||{})) {const ty=k==="audio_quality"?[...((v&&v.types)||[]),(v&&v.other)||""].filter(Boolean).join("; "):"",tx=[(v&&v.time)||"",ty].filter(Boolean).join(" | ");f[k]={time:tx?"'"+tx:"",object:(v&&v.object)||""};}
   return Object.assign({},r,{followups:f});
 }
 async function postRecords(recs){
