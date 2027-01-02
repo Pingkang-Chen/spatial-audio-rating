@@ -78,8 +78,16 @@ details.anch dt{font-family:var(--mono);font-weight:500}
 details.anch dd{margin:0}
 .fu{display:grid;gap:8px;padding:10px 12px;border-radius:8px;background:var(--accent-soft);font-size:14px}
 .fu[hidden],.chip[hidden],button[hidden]{display:none}
-.fu .inputs{display:grid;grid-template-columns:110px 1fr;gap:8px}
-.fu .inputs.time-only{grid-template-columns:110px}
+.fu .inputs{display:grid;grid-template-columns:1fr;gap:8px}
+.fu .range{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end}
+.fu .rt{display:grid;gap:4px}
+.fu .rt .r{display:flex;gap:6px;align-items:center}
+.fu .rt input[type=text]{width:92px}
+.fu button.now{padding:8px 10px;font-size:13px;white-space:nowrap}
+.fu .types{display:flex;gap:6px;flex-wrap:wrap}
+.chipcheck{display:inline-flex;gap:6px;align-items:center;padding:6px 10px;border:1px solid var(--line);border-radius:99px;background:var(--surface);cursor:pointer;font-size:14px}
+.fu .msg{color:var(--warn);font-size:13px}
+.fu .msg:empty{display:none}
 .fu input[type=text]{background:var(--surface);font-family:var(--mono)}
 .fu input.obj{font-family:var(--sans)}
 .fu input.bad{border-color:var(--warn)}
@@ -97,10 +105,12 @@ th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}
 <script>
 "use strict";
 /* Items follow the "Audio-visual perceptual rubric" word for word. */
-const FU_TIME="At what time (mm:ss) did you notice the problem?";
-const FU_OBJ="At what time (mm:ss), and for which object or sound, did you notice the problem?";
+const FU_TIME="In which time range (mm:ss) did you notice the problem?";
+const FU_OBJ="In which time range (mm:ss), and for which object or sound, did you notice the problem?";
+const FU_AQ="In which time range (mm:ss), and what kind of problem, did you notice?";
+const AQ_TYPES=["Noise","Distortion","Clicks or pops","Metallic or warbling"];
 const ITEMS=[
- {id:"audio_quality",name:"Audio Quality",na:false,fu:"time",
+ {id:"audio_quality",name:"Audio Quality",na:false,fu:"aq",
   def:"How clean the sound is, free of noise, distortion, glitches or artificial artifacts.",
   a1:"Noise, distortion, clicks, dropouts or processing artifacts (for example metallic or warbling sounds) are obvious throughout and distract from listening.",
   a3:"Some noise, distortion or artifacts are noticeable from time to time, but they do not dominate or spoil the listening.",
@@ -168,6 +178,25 @@ function rng(seedStr){let h=2166136261;for(const ch of seedStr){h^=ch.charCodeAt
   return function(){h|=0;h=h+0x6D2B79F5|0;let t=Math.imul(h^h>>>15,1|h);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 function shuffled(ids,seed){const r=rng(seed),a=ids.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 const TIME_RE=/^\d{1,3}:[0-5]\d$/;
+/* Follow-up times: one moment (start only) or a range (start and end), mm:ss. */
+function fmtTime(t){t=Math.max(0,Math.floor(t||0));return String(Math.floor(t/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0");}
+function toSec(s){const m=/^(\d{1,3}):([0-5]\d)$/.exec(s||"");return m?(+m[1])*60+(+m[2]):null;}
+function parseRange(s){const p=String(s||"").split(/\s*[-\u2013]\s*/);return {start:(p[0]||"").trim(),end:(p[1]||"").trim()};}
+function composeRange(a,b){a=a||"";b=b||"";return a&&b&&b!==a?a+"-"+b:a;}
+function checkRange(f,video){
+  const a=f.start||"",b=f.end||"",r={text:"",badStart:false,badEnd:false};
+  if(a&&toSec(a)==null){r.badStart=true;r.text="Use mm:ss, for example 01:05.";}
+  else if(b&&toSec(b)==null){r.badEnd=true;r.text="Use mm:ss, for example 02:10.";}
+  else if(b&&!a){r.badStart=true;r.text="Fill in the start time.";}
+  else if(a&&b&&toSec(b)<toSec(a)){r.badEnd=true;r.text="The end must not be before the start.";}
+  else{
+    const d=video&&isFinite(video.duration)?video.duration:null, last=b||a;
+    if(d&&last&&toSec(last)>d+1){if(b) r.badEnd=true; else r.badStart=true; r.text="That is after the end of the video ("+fmtTime(d)+").";}
+  }
+  return r;
+}
+function aqType(r){const f=r.followups&&r.followups.audio_quality;if(!f) return "";return [...(f.types||[]),f.other||""].filter(Boolean).join("; ");}
+
 
 /* ---------- state ---------- */
 let samples=[],byId={},S=null,sync="idle",shownAt=0;
@@ -184,7 +213,7 @@ function pendingList(){return (S&&S.pending)||[];}
 /* Google Sheets turns "00:10" into a duration (10 minutes). A leading apostrophe keeps mm:ss as plain text. */
 function forSheet(r){
   const f={};
-  for(const [k,v] of Object.entries(r.followups||{})) f[k]={time:v&&v.time?"'"+v.time:"",object:(v&&v.object)||""};
+  for(const [k,v] of Object.entries(r.followups||{})) f[k]={time:v&&v.time?"'"+v.time:"",object:k==="audio_quality"?[...((v&&v.types)||[]),(v&&v.other)||""].filter(Boolean).join("; "):((v&&v.object)||"")};
   return Object.assign({},r,{followups:f});
 }
 async function postRecords(recs){
@@ -266,7 +295,7 @@ function viewStart(){
         el("li",{text:"Wear headphones. Use the same headphones for every video."}),
         el("li",{text:"Watch and listen as many times as you like. Replaying is fine."}),
         el("li",{text:"Score nine items from 1 to 5, in the order shown. Three items also allow N/A if the item does not apply to the video."}),
-        el("li",{text:"If you score an item 3 or below (except Overall Quality), answer the short follow-up. Leave it blank if you cannot tell. Do not change your score because of it."}),
+        el("li",{text:"If you score an item 3 or below (except Overall Quality), answer the short follow-up: the time range where you noticed the problem, and for some items the object or sound or the kind of problem. Leave it blank if you cannot tell. Do not change your score because of it."}),
         el("li",{text:"Overall Quality is your own impression. Do not average the other scores."}))),
     el("div",{class:"card stack"},
       el("label",{class:"field","for":"rater-name"},"Your name",nameIn),
@@ -309,14 +338,42 @@ function viewSample(){
       el("span",{text:"N/A"})));
     let fu=null;
     if(it.fu){
-      const f=a.followups[it.id]||(a.followups[it.id]={time:"",object:""});
-      const t=el("input",{type:"text",id:"fu-t-"+it.id,placeholder:"mm:ss",value:f.time,inputmode:"numeric",autocomplete:"off","aria-label":"Time, mm:ss",
-        oninput:e=>{f.time=e.target.value.trim();e.target.classList.toggle("bad",!!f.time&&!TIME_RE.test(f.time));persist();}});
-      const o=it.fu==="obj"?el("input",{type:"text",class:"obj",id:"fu-o-"+it.id,placeholder:"Which object or sound",value:f.object,autocomplete:"off","aria-label":"Object or sound",
-        oninput:e=>{f.object=e.target.value;persist();}}):null;
-      fu=el("div",{class:"fu",hidden:true},
-        el("div",{text:it.fu==="obj"?FU_OBJ:FU_TIME}),
-        el("div",{class:"inputs"+(o?"":" time-only")},t,o));
+      const f=a.followups[it.id]||(a.followups[it.id]={});
+      if(f.start==null){const p=parseRange(f.time||"");f.start=p.start;f.end=p.end;}
+      if(f.object==null) f.object="";
+      if(!Array.isArray(f.types)) f.types=[];
+      if(f.other==null) f.other="";
+      const inputs={}, msg=el("div",{class:"msg",role:"status"});
+      function refresh(){
+        f.time=composeRange(f.start,f.end);
+        const m=checkRange(f,video);
+        msg.textContent=m.text;
+        inputs.start.classList.toggle("bad",m.badStart);
+        inputs.end.classList.toggle("bad",m.badEnd);
+        persist();
+      }
+      const mk=(key,label)=>{
+        const inp=el("input",{type:"text",id:"fu-"+key+"-"+it.id,placeholder:"mm:ss",value:f[key]||"",inputmode:"numeric",autocomplete:"off","aria-label":label,
+          oninput:e=>{f[key]=e.target.value.trim();refresh();}});
+        const btn=el("button",{type:"button",class:"now",text:"Use current time",
+          onclick:()=>{f[key]=fmtTime(video.currentTime);inp.value=f[key];refresh();}});
+        inputs[key]=inp;
+        return el("div",{class:"rt"},el("span",{text:label}),el("div",{class:"r"},inp,btn));
+      };
+      const parts=[el("div",{text:it.fu==="obj"?FU_OBJ:it.fu==="aq"?FU_AQ:FU_TIME}),
+        el("div",{class:"range"},mk("start","Start (mm:ss)"),mk("end","End (mm:ss), optional"))];
+      if(it.fu==="obj") parts.push(el("div",{class:"inputs"},
+        el("input",{type:"text",class:"obj",id:"fu-o-"+it.id,placeholder:"Which object or sound",value:f.object,autocomplete:"off","aria-label":"Object or sound",
+          oninput:e=>{f.object=e.target.value;persist();}})));
+      if(it.fu==="aq") parts.push(el("div",{class:"inputs"},
+        el("div",{class:"types",role:"group","aria-label":"Kind of problem"},AQ_TYPES.map(tp=>el("label",{class:"chipcheck"},
+          el("input",{type:"checkbox",checked:f.types.includes(tp),
+            onchange:e=>{f.types=e.target.checked?[...f.types,tp]:f.types.filter(x=>x!==tp);persist();}}),
+          el("span",{text:tp})))),
+        el("input",{type:"text",class:"obj",id:"fu-other-"+it.id,placeholder:"Other kind of problem (optional)",value:f.other,autocomplete:"off","aria-label":"Other kind of problem",
+          oninput:e=>{f.other=e.target.value;persist();}})));
+      parts.push(msg,el("div",{class:"note",text:"A single moment needs only the start. Leave it blank if you cannot tell."}));
+      fu=el("div",{class:"fu",hidden:true},parts);
     }
     const card=el("section",{class:"item","data-item":it.id},
       el("h3",{},el("span",{text:String(k+1)}),it.name),
